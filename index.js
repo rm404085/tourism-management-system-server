@@ -27,11 +27,50 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
     const userCollections = client.db('tourismDb').collection('users');
     const turismCollections = client.db('tourismDb').collection('tourism');
     const reviewsCollections = client.db('tourismDb').collection('reviews');
     const cartsCollections = client.db('tourismDb').collection('carts');
+    const tourGuidesCollections = client.db('tourismDb').collection('tour-guides');
+
+    // Fetch assigned tours
+app.get('/api/tours/assigned', async (req, res) => {
+  try {
+    const tours = await tourismCollection.find({}).toArray();
+    res.status(200).json(tours);
+  } catch (error) {
+    console.error('Error fetching assigned tours:', error);
+    res.status(500).json({ message: 'Failed to fetch tours' });
+  }
+});
+
+// Update tour status
+app.patch('/api/tours/:id/status', async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body;
+
+  if (!['Accepted', 'Rejected'].includes(status)) {
+    return res.status(400).json({ message: 'Invalid status' });
+  }
+
+  try {
+    const result = await tourismCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({ message: 'Tour not found' });
+    }
+
+    res.status(200).json({ message: 'Tour status updated successfully' });
+  } catch (error) {
+    console.error('Error updating tour status:', error);
+    res.status(500).json({ message: 'Failed to update tour status' });
+  }
+});
+  
 
     //  jwt token api
     app.post('/jwt', async(req, res) => {
@@ -42,6 +81,43 @@ async function run() {
       })
       res.send({token});
     })
+    // tour-guide api get
+    app.get('/tour-guides', async(req, res) => {
+        const tourGuidesData = await tourGuidesCollections.find().toArray();
+        res.send(tourGuidesData);
+    })
+    app.get('/tour-guides/:id', async (req, res) => {
+      const id = req.params.id;
+      const guide = await tourGuidesCollection.findOne({ _id: new ObjectId(id) });
+      res.send(guide);
+    });
+
+    // Fetch 6 random tour guides
+app.get('/tour-guides/random', async (req, res) => {
+  try {
+      const tourGuidesData = await tourGuidesCollections.aggregate([{ $sample: { size: 6 } }]).toArray(); // Random 6 guides
+      res.send(tourGuidesData);
+  } catch (error) {
+      console.error('Error fetching tour guides:', error);
+      res.status(500).send({ message: 'Failed to fetch tour guides' });
+  }
+});
+
+// Fetch reviews for a specific tour guide
+app.get('/reviews/tour-guide/:guideId', async (req, res) => {
+  try {
+      const guideId = req.params.guideId;
+      const reviews = await reviewsCollections.find({ tourGuideId: guideId }).toArray(); // Assuming `tourGuideId` in reviews
+      res.send(reviews);
+  } catch (error) {
+      console.error('Error fetching reviews for tour guide:', error);
+      res.status(500).send({ message: 'Failed to fetch reviews' });
+  }
+});
+
+    
+
+
 
     app.get('/tourism', async(req, res) => {
         const tourismData = await turismCollections.find().toArray();
@@ -141,8 +217,8 @@ async function run() {
   
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
